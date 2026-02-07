@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loan Management System</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; line-height: 1.4; }
+    h1 { margin-bottom: 8px; }
+    section { border: 1px solid #ddd; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+    label { display: block; margin: 6px 0 2px; }
+    input, select, button { padding: 8px; margin-right: 6px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .row > div { flex: 1 1 240px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border: 1px solid #eee; padding: 8px; text-align: left; }
+    .ok { color: #0a7a28; }
+    .err { color: #b00020; }
+  </style>
+  <script>
+    const API = 'http://localhost:5000';
+
+    async function fetchJSON(url, opts) {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      return data;
+    }
+
+    async function loadCustomers() {
+      const tbody = document.querySelector('#customers tbody');
+      tbody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
+      try {
+        const rows = await fetchJSON(`${API}/customers`);
+        tbody.innerHTML = rows.map(r => `
+          <tr>
+            <td>${r.customer_id}</td>
+            <td>${r.first_name} ${r.last_name}</td>
+            <td>${r.email}</td>
+            <td>${r.phone}</td>
+            <td>${r.address || ''}</td>
+            <td>${r.date_of_birth || ''}</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="err">${e.message}</td></tr>`;
+      }
+    }
+
+    async function onAddCustomer(ev) {
+      ev.preventDefault();
+      const form = ev.target;
+      const payload = Object.fromEntries(new FormData(form).entries());
+      try {
+        const out = await fetchJSON(`${API}/customers`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        document.querySelector('#custMsg').textContent = `Created customer #${out.customer_id}`;
+        document.querySelector('#custMsg').className = 'ok';
+        form.reset();
+        loadCustomers();
+      } catch (e) {
+        document.querySelector('#custMsg').textContent = e.message;
+        document.querySelector('#custMsg').className = 'err';
+      }
+    }
+
+    async function onCreateApplication(ev) {
+      ev.preventDefault();
+      const form = ev.target;
+      const payload = Object.fromEntries(new FormData(form).entries());
+      try {
+        const out = await fetchJSON(`${API}/loan-applications`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        document.querySelector('#appMsg').textContent = `Application #${out.application_id} created`;
+        document.querySelector('#appMsg').className = 'ok';
+        form.reset();
+      } catch (e) {
+        document.querySelector('#appMsg').textContent = e.message;
+        document.querySelector('#appMsg').className = 'err';
+      }
+    }
+
+    async function onApprove(ev) {
+      ev.preventDefault();
+      const form = ev.target;
+      const payload = Object.fromEntries(new FormData(form).entries());
+      try {
+        const out = await fetchJSON(`${API}/loan-applications/${payload.application_id}/approve`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviewed_by: payload.reviewed_by || 1 })
+        });
+        document.querySelector('#approveMsg').textContent = `Approved, loan #${out.loan_id}`;
+        document.querySelector('#approveMsg').className = 'ok';
+        form.reset();
+      } catch (e) {
+        document.querySelector('#approveMsg').textContent = e.message;
+        document.querySelector('#approveMsg').className = 'err';
+      }
+    }
+
+    async function onPay(ev) {
+      ev.preventDefault();
+      const form = ev.target;
+      const payload = Object.fromEntries(new FormData(form).entries());
+      try {
+        await fetchJSON(`${API}/payments`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        document.querySelector('#payMsg').textContent = 'Payment recorded';
+        document.querySelector('#payMsg').className = 'ok';
+        form.reset();
+      } catch (e) {
+        document.querySelector('#payMsg').textContent = e.message;
+        document.querySelector('#payMsg').className = 'err';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadCustomers();
+      document.querySelector('#custForm').addEventListener('submit', onAddCustomer);
+      document.querySelector('#appForm').addEventListener('submit', onCreateApplication);
+      document.querySelector('#approveForm').addEventListener('submit', onApprove);
+      document.querySelector('#payForm').addEventListener('submit', onPay);
+    });
+  </script>
+  </head>
+<body>
+  <h1>Loan Management System</h1>
+
+  <section>
+    <h2>Health</h2>
+    <button onclick="fetchJSON(API + '/health').then(x=>alert('Backend: ' + x.status)).catch(e=>alert(e.message))">Check Backend</button>
+  </section>
+
+  <section>
+    <h2>Create Customer</h2>
+    <form id="custForm" class="row">
+      <div><label>First Name</label><input name="first_name" required /></div>
+      <div><label>Last Name</label><input name="last_name" required /></div>
+      <div><label>Email</label><input name="email" type="email" required /></div>
+      <div><label>Phone</label><input name="phone" required /></div>
+      <div><label>Address</label><input name="address" /></div>
+      <div><label>Date of Birth</label><input name="date_of_birth" type="date" /></div>
+      <div style="align-self:end"><button type="submit">Add</button></div>
+    </form>
+    <div id="custMsg"></div>
+  </section>
+
+  <section>
+    <h2>Loan Application</h2>
+    <form id="appForm" class="row">
+      <div><label>Customer ID</label><input name="customer_id" type="number" required /></div>
+      <div><label>Amount</label><input name="loan_amount" type="number" step="0.01" required /></div>
+      <div><label>Purpose</label>
+        <select name="loan_purpose" required>
+          <option value="personal">Personal</option>
+          <option value="business">Business</option>
+          <option value="education">Education</option>
+          <option value="home">Home</option>
+          <option value="auto">Auto</option>
+        </select>
+      </div>
+      <div><label>Term (months)</label><input name="term_months" type="number" required /></div>
+      <div><label>Interest %</label><input name="interest_rate" type="number" step="0.01" value="8.5" /></div>
+      <div><label>Application Date</label><input name="application_date" type="date" required /></div>
+      <div style="align-self:end"><button type="submit">Create</button></div>
+    </form>
+    <div id="appMsg"></div>
+  </section>
+
+  <section>
+    <h2>Approve Application</h2>
+    <form id="approveForm" class="row">
+      <div><label>Application ID</label><input name="application_id" type="number" required /></div>
+      <div><label>Reviewed By (user id)</label><input name="reviewed_by" type="number" value="1" /></div>
+      <div style="align-self:end"><button type="submit">Approve</button></div>
+    </form>
+    <div id="approveMsg"></div>
+  </section>
+
+  <section id="customers">
+    <h2>Customers</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th>DOB</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Record Payment</h2>
+    <form id="payForm" class="row">
+      <div><label>Loan ID</label><input name="loan_id" type="number" required /></div>
+      <div><label>Amount</label><input name="payment_amount" type="number" step="0.01" required /></div>
+      <div><label>Date</label><input name="payment_date" type="date" required /></div>
+      <div><label>Method</label>
+        <select name="payment_method" required>
+          <option value="cash">Cash</option>
+          <option value="check">Check</option>
+          <option value="bank_transfer">Bank Transfer</option>
+          <option value="card">Card</option>
+          <option value="online">Online</option>
+        </select>
+      </div>
+      <div><label>Transaction Ref</label><input name="transaction_reference" /></div>
+      <div style="align-self:end"><button type="submit">Record</button></div>
+    </form>
+    <div id="payMsg"></div>
+  </section>
+
+</body>
+</html>
+
+
+
